@@ -52,14 +52,22 @@ namespace SW.HttpExtensions
             return this;
         }
 
+        /// <summary>
+        /// Sends the current user's token with a micro-service Actor claim, so the receiver knows a service is calling
+        /// for them. Only the token carries the claim; the current user is not changed.
+        /// </summary>
         public ApiOperationBuilder<TApiClientOptions> JwtOnBehalf(string jwt = null)
         {
             var user = requestContext.User;
-            var userClaimsIdentity = (ClaimsIdentity)user?.Identity;
-            userClaimsIdentity?.AddClaim(new Claim(ClaimTypes.Actor, JwtTokenParameters.MicroService));
 
             if (user != null && jwt == null)
-                jwt = options.Token.WriteJwt(userClaimsIdentity);
+            {
+                // A copy: the mark is for this token only, the request's own user stays who they are.
+                var onBehalf = ((ClaimsIdentity)user.Identity)?.Clone();
+                if (onBehalf != null && !onBehalf.HasClaim(ClaimTypes.Actor, JwtTokenParameters.MicroService))
+                    onBehalf.AddClaim(new Claim(ClaimTypes.Actor, JwtTokenParameters.MicroService));
+                jwt = options.Token.WriteJwt(onBehalf);
+            }
 
             if (jwt != null)
                 httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
